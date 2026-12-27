@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>Graph K5 &amp; K3,3 Gorsel Analiz</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; text-align: center; }
+  .kart { max-width: 860px; margin: 0 auto; background: #1e293b; border-radius: 14px; padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); }
+  .kontroller { margin: 14px 0; display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .duzen-bar { margin: 12px 0; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  button { background: #2563eb; color: #fff; border: none; padding: 9px 15px; border-radius: 8px; font-size: 14px; cursor: pointer; }
+  button:hover { background: #1d4ed8; }
+  button:disabled { background: #475569; cursor: not-allowed; }
+  button.aktif-mod { background: #059669; outline: 2px solid #a7f3d0; }
+  button.aksiyon { background: #7c3aed; }
+  button.aksiyon:hover { background: #6d28d9; }
+  button.ikincil { background: #334155; }
+  button.ikincil:hover { background: #475569; }
+  .bilgi { background: #0f172a; border-left: 4px solid #38bdf8; padding: 12px 16px; border-radius: 8px; text-align: left; margin-bottom: 12px; }
+  .durum-notu { font-size: 13px; color: #fde68a; min-height: 20px; margin-bottom: 8px; }
+  .lejant { display: flex; justify-content: center; gap: 20px; font-size: 14px; margin-top: 10px; color: #cbd5e1; flex-wrap: wrap; }
+  svg { background: #0b1120; border-radius: 12px; border: 1px solid #334155; max-width: 100%; height: auto; touch-action: manipulation; }
+  .dugum-grubu { cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="kart">
+  <h2>Graph K5 ve K3,3 Tespit ve Guvenli Duzeltme</h2>
+  <div class="bilgi">
+    <div id="adimBaslik" style="font-weight:bold; font-size:16px; color:#7dd3fc;"></div>
+    <div id="adimAciklama" style="margin-top:6px; line-height:1.45;"></div>
+  </div>
+  <div class="kontroller">
+    <button id="geriBtn" onclick="oncekiAdim()">&#8592; Onceki Adim</button>
+    <span id="sayac" style="font-weight:bold;"></span>
+    <button id="ileriBtn" onclick="sonrakiAdim()">Sonraki Adim &#8594;</button>
+  </div>
+  <div class="duzen-bar">
+    <button id="modEkle" class="ikincil" onclick="modSec('ekle')">+ Kenar Ekle</button>
+    <button id="modSil" class="ikincil" onclick="modSec('sil')">- Kenar Sil</button>
+    <button class="ikincil" onclick="dugumEkle()">+ Dugum Ekle</button>
+    <button class="aksiyon" onclick="duzenliGraphiAnalizEt()">Analiz Et ve Duzelt</button>
+    <button class="ikincil" onclick="sifirla()">Sifirla</button>
+    <button class="ikincil" onclick="konumSifirla()">Konumlari Sifirla</button>
+    <button class="ikincil" onclick="otomatikYerlestir()">Oto Yerlestir</button>
+  </div>
+  <div id="durumNotu" class="durum-notu"></div>
+  <svg id="sahne" width="640" height="460" viewBox="0 0 640 460"></svg>
+  <div class="lejant">
+    <span>&#9473; Mevcut Kenar</span>
+    <span style="color:#f87171;">&#9548; Kaldirilan Kenar</span>
+    <span style="color:#4ade80;">&#9473; Eklenen Guvenli Kenar</span>
+    <span style="color:#60a5fa;">&#9679; Dugum</span>
+  </div>
+</div>
+<script>
+const ilkAdimlar = [
+  { baslik: "Baslangic Graph'i", aciklama: "Rastgele olusturulan baslangic baglantilari gosteriliyor.", n: 10, silU: -1, silV: -1, eklU: -1, eklV: -1, matris: [[0,0,1,1,0,1,0,1,1,1],[0,0,0,0,0,0,0,0,1,0],[1,0,0,1,0,1,1,0,1,0],[1,0,1,0,1,0,1,1,1,1],[0,0,0,1,0,1,1,0,0,0],[1,0,1,0,1,0,0,0,1,1],[0,0,1,1,1,0,0,1,1,0],[1,0,0,1,0,0,1,0,0,1],[1,1,1,1,0,1,1,0,0,0],[1,0,0,1,0,1,0,1,0,0]] },
+  { baslik: "K3,3 Tespit Edildi ve Duzeltildi: (0,3,5) - (2,8,9)", aciklama: "K3,3 baglantisi kirildi. Kaldirilan kenar: (0, 2) [kirmizi kesikli] | Yeni guvenli aday bulunamadi.", n: 10, silU: 0, silV: 2, eklU: -1, eklV: -1, matris: [[0,0,0,1,0,1,0,1,1,1],[0,0,0,0,0,0,0,0,1,0],[0,0,0,1,0,1,1,0,1,0],[1,0,1,0,1,0,1,1,1,1],[0,0,0,1,0,1,1,0,0,0],[1,0,1,0,1,0,0,0,1,1],[0,0,1,1,1,0,0,1,1,0],[1,0,0,1,0,0,1,0,0,1],[1,1,1,1,0,1,1,0,0,0],[1,0,0,1,0,1,0,1,0,0]] },
+  { baslik: "K3,3 Tespit Edildi ve Duzeltildi: (2,4,8) - (3,5,6)", aciklama: "K3,3 baglantisi kirildi. Kaldirilan kenar: (2, 3) [kirmizi kesikli] | Eklenen guvenli kenar: (2, 1) [yesil].", n: 10, silU: 2, silV: 3, eklU: 2, eklV: 1, matris: [[0,0,0,1,0,1,0,1,1,1],[0,0,1,0,0,0,0,0,1,0],[0,1,0,0,0,1,1,0,1,0],[1,0,0,0,1,0,1,1,1,1],[0,0,0,1,0,1,1,0,0,0],[1,0,1,0,1,0,0,0,1,1],[0,0,1,1,1,0,0,1,1,0],[1,0,0,1,0,0,1,0,0,1],[1,1,1,1,0,1,1,0,0,0],[1,0,0,1,0,1,0,1,0,0]] },
+  { baslik: "Son Graph Durumu", aciklama: "Tum K5 ve K3,3 duzeltmeleri tamamlandiktan sonraki guncel graph.", n: 10, silU: -1, silV: -1, eklU: -1, eklV: -1, matris: [[0,0,0,1,0,1,0,1,1,1],[0,0,1,0,0,0,0,0,1,0],[0,1,0,0,0,1,1,0,1,0],[1,0,0,0,1,0,1,1,1,1],[0,0,0,1,0,1,1,0,0,0],[1,0,1,0,1,0,0,0,1,1],[0,0,1,1,1,0,0,1,1,0],[1,0,0,1,0,0,1,0,0,1],[1,1,1,1,0,1,1,0,0,0],[1,0,0,1,0,1,0,1,0,0]] }
+];
+let adimlar = JSON.parse(JSON.stringify(ilkAdimlar));
+let aktif = 0;
+let mod = null;
+let seciliDugum = null;
+let duzenlenenGraph = null;
+
+function matrisKopyala(m) {
+  return m.map(satir => satir.slice());
+}
+
+function modSec(yeniMod) {
+  if (!duzenlenenGraph) {
+    const kaynak = adimlar[aktif];
+    duzenlenenGraph = { n: kaynak.n, matris: matrisKopyala(kaynak.matris) };
+  }
+  mod = (mod === yeniMod) ? null : yeniMod;
+  seciliDugum = null;
+  document.getElementById('modEkle').classList.toggle('aktif-mod', mod === 'ekle');
+  document.getElementById('modSil').classList.toggle('aktif-mod', mod === 'sil');
+  if (mod === 'ekle') {
+    document.getElementById('durumNotu').textContent = 'Kenar Ekleme Modu: Baglamak istediginiz 2 dugume sirayla dokunun.';
+  } else if (mod === 'sil') {
+    document.getElementById('durumNotu').textContent = 'Kenar Silme Modu: Baglantisini kaldirmak istediginiz 2 dugume sirayla dokunun.';
+  } else {
+    document.getElementById('durumNotu').textContent = '';
+  }
+  ciz();
+}
+
+function dugumEkle() {
+  if (!duzenlenenGraph) {
+    const kaynak = adimlar[aktif];
+    duzenlenenGraph = { n: kaynak.n, matris: matrisKopyala(kaynak.matris) };
+  }
+  if (duzenlenenGraph.n >= 20) {
+    document.getElementById('durumNotu').textContent = 'Gorsel duzen icin en fazla 20 dugum desteklenir.';
+    return;
+  }
+  const yeniN = duzenlenenGraph.n + 1;
+  for (let i = 0; i < duzenlenenGraph.n; i++) {
+    duzenlenenGraph.matris[i].push(0);
+  }
+  duzenlenenGraph.matris.push(new Array(yeniN).fill(0));
+  duzenlenenGraph.n = yeniN;
+  seciliDugum = null;
+  document.getElementById('durumNotu').textContent = 'Dugum ' + (yeniN - 1) + ' eklendi. Kenar ekleyip Analiz Et ve Duzelt butonuna basabilirsiniz.';
+  ciz();
+}
+
+function dugumeTiklandi(d) {
+  if (!mod) return;
+  if (!duzenlenenGraph) {
+    const kaynak = adimlar[aktif];
+    duzenlenenGraph = { n: kaynak.n, matris: matrisKopyala(kaynak.matris) };
+  }
+  if (seciliDugum === null) {
+    seciliDugum = d;
+    document.getElementById('durumNotu').textContent = '1. dugum (' + d + ') secildi. 2. dugume dokunun.';
+    ciz();
+    return;
+  }
+  if (seciliDugum === d) {
+    seciliDugum = null;
+    document.getElementById('durumNotu').textContent = 'Secim iptal edildi.';
+    ciz();
+    return;
+  }
+  const u = seciliDugum, v = d;
+  if (mod === 'ekle') {
+    duzenlenenGraph.matris[u][v] = 1;
+    duzenlenenGraph.matris[v][u] = 1;
+    document.getElementById('durumNotu').textContent = '(' + u + ', ' + v + ') kenari eklendi.';
+  } else if (mod === 'sil') {
+    duzenlenenGraph.matris[u][v] = 0;
+    duzenlenenGraph.matris[v][u] = 0;
+    document.getElementById('durumNotu').textContent = '(' + u + ', ' + v + ') kenari silindi.';
+  }
+  seciliDugum = null;
+  ciz();
+}
+
+function k5VarMiJS(m, n) {
+  for (let a = 0; a < n; a++)
+    for (let b = a + 1; b < n; b++)
+      for (let c = b + 1; c < n; c++)
+        for (let d = c + 1; d < n; d++)
+          for (let e = d + 1; e < n; e++) {
+            const sum = m[a][b]+m[a][c]+m[a][d]+m[a][e]+m[b][c]+m[b][d]+m[b][e]+m[c][d]+m[c][e]+m[d][e];
+            if (sum === 10) return true;
+          }
+  return false;
+}
+
+function ikiGrupArasiK33MuJS(m, g1, g2) {
+  let bag = 0;
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++)
+      bag += m[g1[i]][g2[j]];
+  return bag === 9;
+}
+
+function k33VarMiJS(m, n) {
+  for (let d1 = 0; d1 < n; d1++)
+    for (let d2 = d1 + 1; d2 < n; d2++)
+      for (let d3 = d2 + 1; d3 < n; d3++)
+        for (let d4 = d3 + 1; d4 < n; d4++)
+          for (let d5 = d4 + 1; d5 < n; d5++)
+            for (let d6 = d5 + 1; d6 < n; d6++) {
+              const g1L = [[d1,d2,d3],[d1,d2,d4],[d1,d2,d5],[d1,d2,d6],[d1,d3,d4],[d1,d3,d5],[d1,d3,d6],[d1,d4,d5],[d1,d4,d6],[d1,d5,d6]];
+              const g2L = [[d4,d5,d6],[d3,d5,d6],[d3,d4,d6],[d3,d4,d5],[d2,d5,d6],[d2,d4,d6],[d2,d4,d5],[d2,d3,d6],[d2,d3,d5],[d2,d3,d4]];
+              for (let idx = 0; idx < 10; idx++) {
+                if (ikiGrupArasiK33MuJS(m, g1L[idx], g2L[idx])) return true;
+              }
+            }
+  return false;
+}
+
+function cemberKoordinatlariJS(n) {
+  const cx = 320, cy = 230, r = 155;
+  const dugumler = [];
+  for (let i = 0; i < n; i++) {
+    const aci = (2 * Math.PI * i) / n - Math.PI / 2;
+    dugumler.push({
+      x: cx + r * Math.cos(aci),
+      y: cy + r * Math.sin(aci)
+    });
+  }
+  return dugumler;
+}
+
+function yonYonuJS(p, q, r) {
+  return (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y);
+}
+
+function kesisiyorMuJS(u1, v1, u2, v2, dugumler) {
+  if (u1 === u2 || u1 === v2 || v1 === u2 || v1 === v2) return false;
+
+ const a = dugumler[u1], b = dugumler[v1];
+ const c = dugumler[u2], d = dugumler[v2];
+
+ const y1 = yonYonuJS(a, b, c);
+ const y2 = yonYonuJS(a, b, d);
+ const y3 = yonYonuJS(c, d, a);
+ const y4 = yonYonuJS(c, d, b);
+
+  const abAyiriyor = (y1 > 0 && y2 < 0) || (y1 < 0 && y2 > 0);
+  const cdAyiriyor = (y3 > 0 && y4 < 0) || (y3 < 0 && y4 > 0);
+ return abAyiriyor && cdAyiriyor;
+}
+
+function mevcutKenarlarlaKesisiyorMuJS(adayU, adayV, m, n, dugumler) {
+  for (let i = 0; i < n; i++) {
+   for (let j = i + 1; j < n; j++) {
+      if (m[i][j] === 1 && kesisiyorMuJS(adayU, adayV, i, j, dugumler)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function duzenliGraphiAnalizEt() {
+  const kaynak = duzenlenenGraph ? duzenlenenGraph : { n: adimlar[aktif].n, matris: matrisKopyala(adimlar[aktif].matris) };
+  const n = kaynak.n;
+  const m = matrisKopyala(kaynak.matris);
+  const dugumler = cemberKoordinatlariJS(n);  const yeniAdimlar = [{
+    baslik: 'Kullanici Duzenlemesi - Baslangic',
+    aciklama: 'Elle duzenlenen graph uzerinde K5 ve K3,3 taramasi baslatildi.',
+    n: n, matris: matrisKopyala(m), silU: -1, silV: -1, eklU: -1, eklV: -1
+  }];
+
+  for (let a = 0; a < n; a++)
+    for (let b = a + 1; b < n; b++)
+      for (let c = b + 1; c < n; c++)
+        for (let d = c + 1; d < n; d++)
+          for (let e = d + 1; e < n; e++) {
+            const sum = m[a][b]+m[a][c]+m[a][d]+m[a][e]+m[b][c]+m[b][d]+m[b][e]+m[c][d]+m[c][e]+m[d][e];
+            if (sum === 10) {
+              m[a][b] = 0; m[b][a] = 0;
+              let eklU = -1, eklV = -1;
+              for (let k = 0; k < n; k++) {
+                if (k !== a && k !== b && m[a][k] === 0) {
+                  m[a][k] = 1; m[k][a] = 1;
+                  const yasakli = k5VarMiJS(m, n) || k33VarMiJS(m, n);                  const kesisme = mevcutKenarlarlaKesisiyorMuJS(a, k, m, n, dugumler);                  if (yasakli || kesisme) { m[a][k] = 0; m[k][a] = 0; }
+                  else { eklU = a; eklV = k; break; }
+                }
+              }
+              yeniAdimlar.push({
+                baslik: 'K5 Tespit Edildi ve Duzeltildi: (' + a + ', ' + b + ', ' + c + ', ' + d + ', ' + e + ')',
+                aciklama: eklU !== -1
+                  ? 'Kaldirilan kenar: (' + a + ', ' + b + ') [kirmizi kesikli] | Eklenen guvenli ve kesisimsiz kenar: (' + eklU + ', ' + eklV + ') [yesil].'
+                  : 'Kaldirilan kenar: (' + a + ', ' + b + ') [kirmizi kesikli] | Yeni guvenli aday bulunamadi.',
+                n: n, matris: matrisKopyala(m), silU: a, silV: b, eklU: eklU, eklV: eklV
+              });
+            }
+          }
+  // K3,3 bloğu
+  for (let d1 = 0; d1 < n; d1++)
+    for (let d2 = d1 + 1; d2 < n; d2++)
+      for (let d3 = d2 + 1; d3 < n; d3++)
+        for (let d4 = d3 + 1; d4 < n; d4++)
+          for (let d5 = d4 + 1; d5 < n; d5++)
+            for (let d6 = d5 + 1; d6 < n; d6++) {
+              const g1L = [[d1,d2,d3],[d1,d2,d4],[d1,d2,d5],[d1,d2,d6],[d1,d3,d4],[d1,d3,d5],[d1,d3,d6],[d1,d4,d5],[d1,d4,d6],[d1,d5,d6]];
+              const g2L = [[d4,d5,d6],[d3,d5,d6],[d3,d4,d6],[d3,d4,d5],[d2,d5,d6],[d2,d4,d6],[d2,d4,d5],[d2,d3,d6],[d2,d3,d5],[d2,d3,d4]];
+              for (let idx = 0; idx < 10; idx++) {
+                if (ikiGrupArasiK33MuJS(m, g1L[idx], g2L[idx])) {
+                  const u = g1L[idx][0], v = g2L[idx][0];
+                  m[u][v] = 0; m[v][u] = 0;
+                  let eklU = -1, eklV = -1;
+                  for (let k = 0; k < n; k++) {
+                    if (k !== u && k !== v && m[u][k] === 0) {
+                      m[u][k] = 1; m[k][u] = 1;
+                      const yasakli = k5VarMiJS(m, n) || k33VarMiJS(m, n);                      const kesisme = mevcutKenarlarlaKesisiyorMuJS(u, k, m, n, dugumler);                      if (yasakli || kesisme) { m[u][k] = 0; m[k][u] = 0; }
+                      else { eklU = u; eklV = k; break; }
+                    }
+                  }
+                  yeniAdimlar.push({
+                    baslik: 'K3,3 Tespit Edildi ve Duzeltildi: (' + g1L[idx].join(',') + ') - (' + g2L[idx].join(',') + ')',
+                    aciklama: eklU !== -1
+                      ? 'Kaldirilan kenar: (' + u + ', ' + v + ') [kirmizi kesikli] | Eklenen guvenli ve kesisimsiz kenar: (' + eklU + ', ' + eklV + ') [yesil].'
+                      : 'Kaldirilan kenar: (' + u + ', ' + v + ') [kirmizi kesikli] | Yeni guvenli aday bulunamadi.',
+                    n: n, matris: matrisKopyala(m), silU: u, silV: v, eklU: eklU, eklV: eklV
+                  });
+                  break;
+                }
+              }
+            }
+
+  yeniAdimlar.push({
+    baslik: 'Analiz Tamamlandi - Son Durum',
+    aciklama: 'Duzenlenen graph uzerindeki K5 ve K3,3 duzeltme adimlari tamamlandi.',
+    n: n, matris: matrisKopyala(m), silU: -1, silV: -1, eklU: -1, eklV: -1
+  });
+
+  adimlar = yeniAdimlar;
+  aktif = 0;
+  mod = null;
+  seciliDugum = null;
+  duzenlenenGraph = null;
+  ozelKonumlar = {};
+  document.getElementById('modEkle').classList.remove('aktif-mod');
+  document.getElementById('modSil').classList.remove('aktif-mod');
+  document.getElementById('durumNotu').textContent = 'Analiz bitti. Adimlari Sonraki Adim butonu veya sag ok tusu ile gezebilirsiniz.';
+  ciz();
+}
+
+function sifirla() {
+  adimlar = JSON.parse(JSON.stringify(ilkAdimlar));
+  aktif = 0;
+  mod = null;
+  seciliDugum = null;
+  duzenlenenGraph = null;
+  otoKonumlar = {};
+  ozelKonumlar = {};
+  document.getElementById('modEkle').classList.remove('aktif-mod');
+  document.getElementById('modSil').classList.remove('aktif-mod');
+  document.getElementById('durumNotu').textContent = 'C programinin ilk adimlarina donuldu.';
+  ciz();
+}
+
+let ozelKonumlar = {};
+let suruklenenDugum = -1;
+let suruklendiMi = false;
+let baslangicFare = { x: 0, y: 0 };
+let suruklemeBagli = false;
+function svgKoordinatiAl(svg, clientX, clientY) {
+ const rect = svg.getBoundingClientRect();
+ const vb = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width
+ ? svg.viewBox.baseVal
+ : { x: 0, y: 0, width: rect.width || 640, height: rect.height || 460 };
+ return {
+ x: vb.x + ((clientX - rect.left) / (rect.width || 1)) * vb.width,
+ y: vb.y + ((clientY - rect.top) / (rect.height || 1)) * vb.height
+ };
+}
+let otoKonumlar = {};
+function otomatikYerlesimHesapla(n, matris) {
+ const cx = 320, cy = 230, r = 155;
+ const pos = [];
+ for (let i = 0; i < n; i++) {
+ const aci = (2 * Math.PI * i) / n - Math.PI / 2;
+ pos.push({ x: cx + r * Math.cos(aci), y: cy + r * Math.sin(aci), vx: 0, vy: 0 });
+ }
+ const iter = n > 25 ? 15 : (n > 12 ? 30 : 50);
+ const idealLen = n > 8 ? 85 : 120;
+ for (let t = 0; t < iter; t++) {
+ for (let i = 0; i < n; i++) {
+ for (let j = i + 1; j < n; j++) {
+ let dx = pos[j].x - pos[i].x;
+ let dy = pos[j].y - pos[i].y;
+ const dist = Math.hypot(dx, dy) || 0.01;
+ const rep = (idealLen * idealLen) / (dist * dist);
+ const fx = (dx / dist) * rep * 0.45;
+ const fy = (dy / dist) * rep * 0.45;
+ pos[i].vx -= fx; pos[i].vy -= fy;
+ pos[j].vx += fx; pos[j].vy += fy;
+ }
+ }
+ for (let i = 0; i < n; i++) {
+ for (let j = i + 1; j < n; j++) {
+ if (matris[i][j] === 1) {
+ const dx = pos[j].x - pos[i].x;
+ const dy = pos[j].y - pos[i].y;
+ const dist = Math.hypot(dx, dy) || 0.01;
+ const pull = (dist - idealLen) * 0.03;
+ const fx = (dx / dist) * pull;
+ const fy = (dy / dist) * pull;
+ pos[i].vx += fx; pos[i].vy += fy;
+ pos[j].vx -= fx; pos[j].vy -= fy;
+ }
+ }
+ }
+ for (let i = 0; i < n; i++) {
+ pos[i].x = Math.max(35, Math.min(605, pos[i].x + pos[i].vx * 0.35));
+ pos[i].y = Math.max(35, Math.min(425, pos[i].y + pos[i].vy * 0.35));
+ pos[i].vx = 0; pos[i].vy = 0;
+ }
+ }
+ const out = {};
+ for (let i = 0; i < n; i++) out[i] = { x: pos[i].x, y: pos[i].y };
+ return out;
+}
+function otomatikYerlestir() {
+ const n = duzenlenenGraph ? duzenlenenGraph.n : adimlar[aktif].n;
+ const matris = duzenlenenGraph ? duzenlenenGraph.matris : adimlar[aktif].matris;
+ otoKonumlar = otomatikYerlesimHesapla(n, matris);
+ ozelKonumlar = {};
+ ciz();
+}
+function konumSifirla() { ozelKonumlar = {}; otoKonumlar = {}; ciz(); }
+function sonrakiAdim() { if (!duzenlenenGraph && aktif < adimlar.length - 1) { aktif++; ozelKonumlar = {}; ciz(); } }
+function oncekiAdim() { if (!duzenlenenGraph && aktif > 0) { aktif--; ozelKonumlar = {}; ciz(); } }
+function ciz() {
+ const dugumR = sahneVerisi.n > 6 ? Math.max(11, Math.round(22 * (6 / sahneVerisi.n))) : 22;
+ const yaziBoyutu = sahneVerisi.n > 6 ? Math.max(10, Math.round(dugumR * 0.7)) : 15;
+ const sahneVerisi = duzenlenenGraph
+ ? { baslik: 'Duzenleme Modu - Aktif Graph', aciklama: 'Dugum ve kenarlari guncelledikten sonra Analiz Et ve Duzelt butonuna basin.', n: duzenlenenGraph.n, matris: duzenlenenGraph.matris, silU: -1, silV: -1, eklU: -1, eklV: -1 }
+ : adimlar[aktif];
+ const svg = document.getElementById('sahne');
+ document.getElementById('adimBaslik').textContent = sahneVerisi.baslik;
+ document.getElementById('adimAciklama').textContent = sahneVerisi.aciklama;
+ document.getElementById('sayac').textContent = duzenlenenGraph
+ ? 'Duzenleme (' + sahneVerisi.n + ' dugum)'
+ : 'Adim ' + (aktif + 1) + ' / ' + adimlar.length;
+ document.getElementById('geriBtn').disabled = !!duzenlenenGraph || (aktif === 0);
+ document.getElementById('ileriBtn').disabled = !!duzenlenenGraph || (aktif === adimlar.length - 1);
+ const cx = 320, cy = 230, r = 155;
+ const dugumler = [];
+ for (let i = 0; i < sahneVerisi.n; i++) {
+ if (ozelKonumlar[i]) {
+ dugumler.push({ x: ozelKonumlar[i].x, y: ozelKonumlar[i].y });
+ } else if (otoKonumlar[i]) {dugumler.push({ x: otoKonumlar[i].x, y: otoKonumlar[i].y }); }
+ const aci = (2 * Math.PI * i) / sahneVerisi.n - Math.PI / 2;
+ dugumler.push({ x: cx + r * Math.cos(aci), y: cy + r * Math.sin(aci) });
+ }
+ }
+ let html = '';
+ for (let i = 0; i < sahneVerisi.n; i++) {
+ for (let j = i + 1; j < sahneVerisi.n; j++) {
+ const eklendi = ((i === sahneVerisi.eklU && j === sahneVerisi.eklV) || (i === sahneVerisi.eklV && j === sahneVerisi.eklU));
+ if (sahneVerisi.matris[i][j] === 1) {
+ const renk = eklendi ? '#4ade80' : '#94a3b8';
+ const bazKalinlik = sahneVerisi.n > 6 ? '1.5' : '2';
+ const kalinlik = eklendi ? '4' : bazKalinlik;
+ html += `<line x1="${dugumler[i].x}" y1="${dugumler[i].y}" x2="${dugumler[j].x}" y2="${dugumler[j].y}" stroke="${renk}" stroke-width="${kalinlik}" />`;
+ }
+ }
+ }
+ if (sahneVerisi.silU >= 0 && sahneVerisi.silV >= 0) {
+ const p1 = dugumler[sahneVerisi.silU], p2 = dugumler[sahneVerisi.silV];
+ html += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="#f87171" stroke-width="3" stroke-dasharray="7,6" />`;
+ }
+ for (let i = 0; i < sahneVerisi.n; i++) {
+ const secili = (seciliDugum === i);
+ const dolgu = secili ? '#f59e0b' : '#2563eb';
+ const kenarRengi = secili ? '#fef08a' : '#bfdbfe';
+ html += `<g class="dugum-grubu" data-dugum="${i}" style="cursor:grab">`;
+ html += `<circle cx="${dugumler[i].x}" cy="${dugumler[i].y}" r="${dugumR}" fill="${dolgu}" stroke="${kenarRengi}" stroke-width="3" />`;
+ html += `<text x="${dugumler[i].x}" y="${dugumler[i].y + 5}" text-anchor="middle" fill="#ffffff" font-size="${yaziBoyutu}" font-weight="bold">${i}</text>`;
+ html += `</g>`;
+ }
+ svg.innerHTML = html;
+ if (!suruklemeBagli) {
+ svg.addEventListener('pointerdown', (e) => {
+ const grup = e.target.closest('.dugum-grubu');
+ if (!grup) return;
+ suruklenenDugum = Number(grup.dataset.dugum);
+ suruklendiMi = false;
+ baslangicFare = { x: e.clientX, y: e.clientY };
+ svg.setPointerCapture && svg.setPointerCapture(e.pointerId);
+ });
+ window.addEventListener('pointermove', (e) => {
+ if (suruklenenDugum < 0) return;
+ const dx = e.clientX - baslangicFare.x;
+ const dy = e.clientY - baslangicFare.y;
+ if (Math.hypot(dx, dy) > 5) suruklendiMi = true;
+ if (!suruklendiMi) return;
+ const pt = svgKoordinatiAl(svg, e.clientX, e.clientY);
+ ozelKonumlar[suruklenenDugum] = { x: pt.x, y: pt.y };
+ ciz();
+ });
+ window.addEventListener('pointerup', () => {
+ if (suruklenenDugum < 0) return;
+ const birakilan = suruklenenDugum;
+ const hareketEtti = suruklendiMi;
+ suruklenenDugum = -1;
+ suruklendiMi = false;
+ if (!hareketEtti && typeof dugumeTiklandi === 'function') {
+ dugumeTiklandi(birakilan);
+ }
+ });
+ suruklemeBagli = true;
+ }
+}
+ciz();
+</script>
+</body>
+</html>
